@@ -159,7 +159,7 @@ class BuildArtifactsAndSchemaTests(unittest.TestCase):
 
     def test_manifest_contract_and_show_in_home_false(self) -> None:
         self.assertEqual(self.manifest["id"], "com.brettmckitterick.nuvio.oscars")
-        self.assertEqual(self.manifest["version"], "1.0.0")
+        self.assertEqual(self.manifest["version"], "1.0.1")
         self.assertEqual(self.manifest["name"], "Academy Awards")
         self.assertEqual(self.manifest["logo"], f"{self.base_url}/logo.png")
         self.assertEqual(self.manifest["resources"], ["catalog"])
@@ -168,6 +168,9 @@ class BuildArtifactsAndSchemaTests(unittest.TestCase):
 
         catalogs = self.manifest["catalogs"]
         self.assertEqual(len(catalogs), self.result.catalog_count)
+        by_id = {entry["id"]: entry for entry in catalogs}
+        self.assertEqual(by_id["oscars-best-picture-2025"]["name"], "2025 · 98th · Best Picture")
+        self.assertEqual(by_id["oscars-best-picture-1980"]["name"], "1980 · 53rd · Best Picture")
         for entry in catalogs:
             self.assertEqual(entry["type"], "movie")
             self.assertIs(entry["showInHome"], False)

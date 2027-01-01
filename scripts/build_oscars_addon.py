@@ -18,7 +18,7 @@ from typing import Iterable
 from PIL import Image, ImageDraw, ImageFont
 
 ADDON_ID = "com.brettmckitterick.nuvio.oscars"
-ADDON_VERSION = "1.0.0"
+ADDON_VERSION = "1.0.1"
 ADDON_NAME = "Academy Awards"
 DEFAULT_BASE_URL = "https://brettmckitterick.github.io/nuvio-oscars"
 UPSTREAM_CSV_URL = "https://raw.githubusercontent.com/DLu/oscar_data/main/oscars.csv"
@@ -106,7 +106,7 @@ class CategoryYearCatalog:
 
     @property
     def catalog_name(self) -> str:
-        return f"{self.year} · {ordinal(self.ceremony)} Oscars"
+        return f"{self.year} · {ordinal(self.ceremony)} · {self.category.title}"
 
 
 @dataclass(frozen=True)
