@@ -159,7 +159,7 @@ class BuildArtifactsAndSchemaTests(unittest.TestCase):
 
     def test_manifest_contract_and_show_in_home_false(self) -> None:
         self.assertEqual(self.manifest["id"], "com.brettmckitterick.nuvio.oscars")
-        self.assertEqual(self.manifest["version"], "1.0.1")
+        self.assertEqual(self.manifest["version"], "1.1.0")
         self.assertEqual(self.manifest["name"], "Academy Awards")
         self.assertEqual(self.manifest["logo"], f"{self.base_url}/logo.png")
         self.assertEqual(self.manifest["resources"], ["catalog"])
@@ -168,7 +168,12 @@ class BuildArtifactsAndSchemaTests(unittest.TestCase):
 
         catalogs = self.manifest["catalogs"]
         self.assertEqual(len(catalogs), self.result.catalog_count)
+        self.assertEqual(self.result.min_year_found, 1980)
+        self.assertEqual(self.result.max_year_found, 2025)
+        self.assertEqual(self.result.catalog_count, 1033 + 24 * 5)
         by_id = {entry["id"]: entry for entry in catalogs}
+        self.assertEqual(by_id["oscars-best-picture-2030"]["name"], "2030 · 103rd · Best Picture")
+        self.assertEqual(by_id["oscars-best-picture-2026"]["name"], "2026 · 99th · Best Picture")
         self.assertEqual(by_id["oscars-best-picture-2025"]["name"], "2025 · 98th · Best Picture")
         self.assertEqual(by_id["oscars-best-picture-1980"]["name"], "1980 · 53rd · Best Picture")
         for entry in catalogs:
@@ -176,6 +181,25 @@ class BuildArtifactsAndSchemaTests(unittest.TestCase):
             self.assertIs(entry["showInHome"], False)
             cat_file = self.out_dir / "catalog" / "movie" / f"{entry['id']}.json"
             self.assertTrue(cat_file.is_file(), f"Missing catalog file {cat_file}")
+
+    def test_future_year_slots_are_empty_and_prepended(self) -> None:
+        bp_2026 = json.loads(
+            (self.out_dir / "catalog" / "movie" / "oscars-best-picture-2026.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(bp_2026, {"metas": []})
+        bp_folder = self.collections[0]["folders"][0]
+        first_six = [src["catalogId"] for src in bp_folder["sources"][:6]]
+        self.assertEqual(
+            first_six,
+            [
+                "oscars-best-picture-2030",
+                "oscars-best-picture-2029",
+                "oscars-best-picture-2028",
+                "oscars-best-picture-2027",
+                "oscars-best-picture-2026",
+                "oscars-best-picture-2025",
+            ],
+        )
 
     def test_catalog_meta_contract(self) -> None:
         bp_2025 = json.loads(

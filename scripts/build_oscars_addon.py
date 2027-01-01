@@ -13,14 +13,23 @@ import urllib.request
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable
+from typing import TYPE_CHECKING, Iterable
 
-from PIL import Image, ImageDraw, ImageFont
+if TYPE_CHECKING:
+    from PIL import Image, ImageDraw, ImageFont
+else:
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+    except ImportError:
+        Image = None  # type: ignore[assignment]
+        ImageDraw = None  # type: ignore[assignment]
+        ImageFont = None  # type: ignore[assignment]
 
 ADDON_ID = "com.brettmckitterick.nuvio.oscars"
-ADDON_VERSION = "1.0.1"
+ADDON_VERSION = "1.1.0"
 ADDON_NAME = "Academy Awards"
 DEFAULT_BASE_URL = "https://brettmckitterick.github.io/nuvio-oscars"
+DEFAULT_FUTURE_THROUGH_YEAR = 2030
 UPSTREAM_CSV_URL = "https://raw.githubusercontent.com/DLu/oscar_data/main/oscars.csv"
 EXCLUDED_CLASSES = frozenset({"SciTech", "Special"})
 
@@ -165,10 +174,15 @@ def _iter_film_pairs(row: dict[str, str]) -> Iterable[tuple[str, str]]:
         yield film_id, title
 
 
-def parse_oscars_catalogs(csv_path: Path, min_year: int = 1980) -> list[CategoryYearCatalog]:
-    """Parse oscars.csv into ordered CategoryYearCatalog objects."""
+def parse_oscars_catalogs(
+    csv_path: Path,
+    min_year: int = 1980,
+    future_through_year: int = 0,
+) -> list[CategoryYearCatalog]:
+    """Parse oscars.csv into ordered CategoryYearCatalog objects, optionally adding empty future year slots."""
     ceremony_by_key: dict[tuple[str, int], int] = {}
     films_by_key: dict[tuple[str, int], dict[str, FilmNominationGroup]] = defaultdict(dict)
+    ceremony_by_year: dict[int, int] = {}
 
     with csv_path.open("r", encoding="utf-8", newline="") as handle:
         reader = csv.DictReader(handle, delimiter="\t")
@@ -198,6 +212,7 @@ def parse_oscars_catalogs(csv_path: Path, min_year: int = 1980) -> list[Category
             nominee_label = _extract_nominee_label(row)
             key = (spec.canonical, year)
             ceremony_by_key[key] = ceremony
+            ceremony_by_year[year] = ceremony
 
             film_map = films_by_key[key]
             for film_id, film_title in _iter_film_pairs(row):
@@ -207,8 +222,25 @@ def parse_oscars_catalogs(csv_path: Path, min_year: int = 1980) -> list[Category
                     film_map[film_id] = group
                 group.add_nomination(nominee_label=nominee_label, won=won)
 
+    max_populated_year = max(ceremony_by_year) if ceremony_by_year else 0
+    max_populated_ceremony = ceremony_by_year.get(max_populated_year, 0)
+    future_years = (
+        list(range(future_through_year, max_populated_year, -1))
+        if max_populated_year and future_through_year > max_populated_year
+        else []
+    )
+
     catalogs: list[CategoryYearCatalog] = []
     for spec in CATEGORIES:
+        for future_year in future_years:
+            catalogs.append(
+                CategoryYearCatalog(
+                    category=spec,
+                    year=future_year,
+                    ceremony=max_populated_ceremony + (future_year - max_populated_year),
+                    films=[],
+                )
+            )
         years = sorted(
             (yr for (canon, yr) in films_by_key if canon == spec.canonical),
             reverse=True,
@@ -398,8 +430,14 @@ def find_font_path(kind: str) -> str | None:
     return None
 
 
+def _require_pillow() -> None:
+    if Image is None or ImageDraw is None or ImageFont is None:
+        raise RuntimeError("Pillow is required to generate PNG cover images. Install it with: pip install pillow")
+
+
 def load_font(kind: str, size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     """Load a TrueType font at the requested pixel size."""
+    _require_pillow()
     path = find_font_path(kind)
     if path is not None:
         return ImageFont.truetype(path, size=size)
@@ -412,6 +450,7 @@ def _draw_vertical_gradient(
     top_rgb: tuple[int, int, int],
     bottom_rgb: tuple[int, int, int],
 ) -> Image.Image:
+    _require_pillow()
     image = Image.new("RGB", (width, height))
     draw = ImageDraw.Draw(image)
     denom = max(height - 1, 1)
@@ -806,9 +845,14 @@ def build_addon(
     output_dir: Path,
     base_url: str = DEFAULT_BASE_URL,
     min_year: int = 1980,
+    future_through_year: int = DEFAULT_FUTURE_THROUGH_YEAR,
 ) -> BuildResult:
     """Generate the complete static Stremio addon and Nuvio Collection output directory."""
-    catalogs = parse_oscars_catalogs(input_csv, min_year=min_year)
+    catalogs = parse_oscars_catalogs(
+        input_csv,
+        min_year=min_year,
+        future_through_year=future_through_year,
+    )
     if not catalogs:
         raise ValueError(f"No matching Oscar catalogs found in {input_csv} for min_year={min_year}")
 
@@ -836,9 +880,9 @@ def build_addon(
 
     generate_logo_image(output_dir / "logo.png")
 
-    years = [cat.year for cat in catalogs]
-    min_year_found = min(years)
-    max_year_found = max(years)
+    populated_years = [cat.year for cat in catalogs if cat.films] or [cat.year for cat in catalogs]
+    min_year_found = min(populated_years)
+    max_year_found = max(populated_years)
     index_html = render_index_html(
         base_url=base_url,
         catalog_count=len(catalogs),
@@ -863,19 +907,34 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--output-dir", type=Path, default=Path("dist"), help="Output directory for static files.")
     parser.add_argument("--base-url", default=DEFAULT_BASE_URL, help="Hosted base URL without trailing slash.")
     parser.add_argument("--min-year", type=int, default=1980, help="Earliest 4-digit film year to include.")
+    parser.add_argument(
+        "--future-through-year",
+        type=int,
+        default=DEFAULT_FUTURE_THROUGH_YEAR,
+        help="Pre-register empty future year catalogs through this film year (0 disables).",
+    )
     parser.add_argument("--refresh", action="store_true", help="Re-download oscars.csv before building.")
+    parser.add_argument(
+        "--only-refresh",
+        action="store_true",
+        help="Only download oscars.csv and exit without building dist.",
+    )
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    if args.refresh:
+    if args.refresh or args.only_refresh:
         download_oscars_csv(args.input)
+    if args.only_refresh:
+        print(f"Downloaded latest dataset to {args.input}")
+        return 0
     result = build_addon(
         input_csv=args.input,
         output_dir=args.output_dir,
         base_url=args.base_url,
         min_year=args.min_year,
+        future_through_year=args.future_through_year,
     )
     print(
         f"Built {result.catalog_count} catalogs across {result.category_count} categories "

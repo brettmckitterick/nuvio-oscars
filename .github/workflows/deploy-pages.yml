@@ -5,25 +5,101 @@ on:
     branches:
       - main
   workflow_dispatch:
-
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+    inputs:
+      refresh:
+        description: "Fetch latest data/oscars.csv from DLu/oscar_data"
+        type: boolean
+        default: true
+  schedule:
+    # Weekly on Mondays at 14:00 UTC during Oscar season (January through April).
+    - cron: "0 14 * 1-4 1"
+    # Monthly on the 1st at 14:00 UTC off-season (May through December) to stay under GitHub's 60-day cron pause.
+    - cron: "0 14 1 5-12 *"
 
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
+  check-and-refresh:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      should_deploy: ${{ steps.check.outputs.should_deploy }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python 3.12
+        if: github.event_name != 'push'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check upstream oscars.csv and maintain cron activity
+        id: check
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          do_refresh="true"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.refresh }}" = "false" ]; then
+            do_refresh="false"
+          fi
+
+          if [ "$do_refresh" = "true" ]; then
+            python scripts/build_oscars_addon.py --only-refresh
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if ! git diff --quiet data/oscars.csv; then
+            git add data/oscars.csv
+            git commit -m "Refresh oscars.csv from DLu/oscar_data"
+            git push origin HEAD:main
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          last_commit_ts=$(git log -1 --format=%ct)
+          now_ts=$(date +%s)
+          age_days=$(( (now_ts - last_commit_ts) / 86400 ))
+          echo "No upstream changes; last commit was ${age_days} days ago."
+
+          if [ "$age_days" -ge 45 ]; then
+            git commit --allow-empty -m "Keep scheduled Oscar refresh active"
+            git push origin HEAD:main
+          fi
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
   build-and-deploy:
+    needs: check-and-refresh
+    if: needs.check-and-refresh.outputs.should_deploy == 'true'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout latest main
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5

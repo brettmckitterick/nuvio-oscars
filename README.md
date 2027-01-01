@@ -26,9 +26,17 @@ python -m unittest discover -s tests -v
 
 Build outputs are written to `dist/`, which is ignored by git and built automatically in GitHub Actions.
 
-## Annual refresh
+## Automatic seasonal refresh
 
-After each Academy Awards ceremony, update `data/oscars.csv` from upstream and rebuild:
+Every category pre-registers empty future year catalogs through 2030 (`--future-through-year 2030`). Nuvio hides empty catalogs automatically, so future ceremonies appear at the top of each category folder across all profiles without re-importing `nuvio-collections.json`.
+
+GitHub Actions handles updates automatically in [.github/workflows/deploy-pages.yml](./.github/workflows/deploy-pages.yml):
+
+- **January through April:** checks `DLu/oscar_data` every Monday at 14:00 UTC to pick up nominations and winners automatically.
+- **May through December:** checks on the 1st of each month at 14:00 UTC and pushes an empty keep-alive commit if the last commit is at least 45 days old, preventing GitHub from pausing scheduled workflows after 60 days of inactivity.
+- **Pages deploys only when data changes:** scheduled runs skip rebuilding and deploying when `data/oscars.csv` is unchanged.
+
+To refresh manually from your machine:
 
 ```bash
 python scripts/build_oscars_addon.py --refresh
