@@ -26,7 +26,7 @@ else:
         ImageFont = None  # type: ignore[assignment]
 
 ADDON_ID = "com.brettmckitterick.nuvio.oscars"
-ADDON_VERSION = "1.1.0"
+ADDON_VERSION = "1.2.0"
 ADDON_NAME = "Academy Awards"
 DEFAULT_BASE_URL = "https://brettmckitterick.github.io/nuvio-oscars"
 DEFAULT_FUTURE_THROUGH_YEAR = 2030
@@ -280,6 +280,7 @@ def build_manifest(catalogs: list[CategoryYearCatalog], base_url: str, min_year:
                 "id": cat.catalog_id,
                 "name": cat.catalog_name,
                 "showInHome": False,
+                "extra": [{"name": "genre", "isRequired": True}],
             }
             for cat in catalogs
         ],
@@ -774,7 +775,7 @@ def render_index_html(
 
     <section class="card">
       <h2>1. Install the Stremio catalog addon</h2>
-      <p>Add this manifest URL in Nuvio or Stremio. Individual year catalogs set <code>showInHome: false</code> so your Home screen stays clean.</p>
+      <p>Add this manifest URL in Nuvio or Stremio. Individual year catalogs set <code>showInHome: false</code> and a required <code>genre</code> extra so they stay off Home and open only inside the Academy Awards collection folders.</p>
       <div class="url-row">
         <input id="manifest-url" type="text" readonly value="{escaped_manifest}" aria-label="Manifest URL">
         <button type="button" onclick="copyText('manifest-url', 'manifest-status')">Copy URL</button>

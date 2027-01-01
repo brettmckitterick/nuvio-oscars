@@ -159,7 +159,7 @@ class BuildArtifactsAndSchemaTests(unittest.TestCase):
 
     def test_manifest_contract_and_show_in_home_false(self) -> None:
         self.assertEqual(self.manifest["id"], "com.brettmckitterick.nuvio.oscars")
-        self.assertEqual(self.manifest["version"], "1.1.0")
+        self.assertEqual(self.manifest["version"], "1.2.0")
         self.assertEqual(self.manifest["name"], "Academy Awards")
         self.assertEqual(self.manifest["logo"], f"{self.base_url}/logo.png")
         self.assertEqual(self.manifest["resources"], ["catalog"])
@@ -179,6 +179,7 @@ class BuildArtifactsAndSchemaTests(unittest.TestCase):
         for entry in catalogs:
             self.assertEqual(entry["type"], "movie")
             self.assertIs(entry["showInHome"], False)
+            self.assertEqual(entry["extra"], [{"name": "genre", "isRequired": True}])
             cat_file = self.out_dir / "catalog" / "movie" / f"{entry['id']}.json"
             self.assertTrue(cat_file.is_file(), f"Missing catalog file {cat_file}")
 

@@ -11,7 +11,7 @@ Static Stremio catalog addon and Nuvio Collection JSON built from [DLu/oscar_dat
 ## Install in Nuvio
 
 1. Install the Stremio catalog addon using `https://brettmckitterick.github.io/nuvio-oscars/manifest.json`.
-   Each per-year catalog sets `"showInHome": false` so the individual year rows stay off the Home screen.
+   Each per-year catalog sets `"showInHome": false` and a required `genre` extra so the individual year rows stay off the Home screen across all Nuvio versions and Stremio, while remaining available inside the Academy Awards folders.
 2. Import `https://brettmckitterick.github.io/nuvio-oscars/nuvio-collections.json` in Nuvio Collections settings to add a single `Academy Awards` row with all 24 category folders.
 
 ## Local build and tests
